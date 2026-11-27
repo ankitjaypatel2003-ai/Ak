@@ -1,0 +1,6 @@
+{
+  "name": "JARVIS",
+  "description": "Futuristic voice and text AI assistant dashboard supporting Hindi and English with Gemini AI and quick app actions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

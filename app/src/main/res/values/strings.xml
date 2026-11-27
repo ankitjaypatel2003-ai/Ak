@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">JARVIS</string>
+    <string name="cd_jarvis_core">JARVIS voice core, tap to speak</string>
+    <string name="cd_mic_button">Start or stop voice input</string>
+    <string name="cd_send_button">Send message</string>
+    <string name="cd_settings_button">Open JARVIS settings</string>
+    <string name="cd_language_toggle">Switch between Hindi and English</string>
+    <string name="cd_tts_toggle">Toggle voice reply audio</string>
+    <string name="cd_stop_speaking">Stop speaking</string>
+    <string name="cd_speak_message">Read message aloud</string>
+    <string name="cd_copy_message">Copy message</string>
+    <string name="cd_clear_history">Clear conversation history</string>
+    <string name="cd_close_settings">Close settings</string>
+    <string name="cd_quick_action">Launch quick action</string>
+</resources>
