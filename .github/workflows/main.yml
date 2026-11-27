@@ -12,12 +12,14 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
       - name: Build APK
         run: |
+          PROJECT_DIR=$(find . -maxdepth 3 -name "settings.gradle*" -exec dirname {} \; | head -n 1)
+          echo "Found project at: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
           if [ -f "./gradlew" ]; then
             chmod +x gradlew && ./gradlew assembleDebug
           else
@@ -27,3 +29,4 @@ jobs:
         with:
           name: JARVIS-APK
           path: "**/build/outputs/apk/**/*.apk"
+          
