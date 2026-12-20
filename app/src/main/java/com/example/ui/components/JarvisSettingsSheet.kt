@@ -94,7 +94,8 @@ fun JarvisSettingsScreen(
     onClearHistory: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenAgentsHub: (() -> Unit)? = null
+    onOpenAgentsHub: (() -> Unit)? = null,
+    onFirebaseOptionalChange: (Boolean) -> Unit = {}
 ) {
     BackHandler(onBack = onClose)
 
@@ -213,8 +214,12 @@ fun JarvisSettingsScreen(
                     onOpenAgentsHub = onOpenAgentsHub
                 )
 
-                // 2b. Live Firebase Initialization & Diagnostics Card
-                FirebaseDiagnosticsCard(isHindi = settings.language == JarvisLanguage.HINDI)
+                // 2b. Optional Firebase Connection & Future Setup Card
+                FirebaseDiagnosticsCard(
+                    isHindi = settings.language == JarvisLanguage.HINDI,
+                    firebaseOptionalEnabled = settings.firebaseOptionalEnabled,
+                    onToggleFirebaseOptional = onFirebaseOptionalChange
+                )
 
                 // 3. Plan, Privacy, Security & Live Device Telemetry Card
                 HudSettingsCard(

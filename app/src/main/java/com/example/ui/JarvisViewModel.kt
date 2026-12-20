@@ -37,6 +37,7 @@ import com.example.device.JarvisSpeechManager
 import com.example.device.JarvisTtsManager
 import com.example.device.QuickActionLauncher
 import com.example.device.QuickAppAction
+import com.example.firebase.FirebaseBootstrap
 import com.example.media.MediaExportManager
 import com.example.media.ReelMotionStyle
 import com.example.media.ReelVisualTheme
@@ -206,6 +207,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             preferencesRepository.settingsFlow.collect { settings ->
                 ttsManager.applyVoiceConfig(settings.language, settings.speechRate, settings.speechPitch)
+                if (FirebaseBootstrap.isEnabledByUser() != settings.firebaseOptionalEnabled) {
+                    FirebaseBootstrap.setOptionalEnabled(getApplication(), settings.firebaseOptionalEnabled)
+                }
             }
         }
     }
@@ -381,6 +385,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setVideoProvider(provider: VideoProvider) {
         viewModelScope.launch { preferencesRepository.setVideoProvider(provider) }
+    }
+
+    fun setFirebaseOptionalEnabled(enabled: Boolean) {
+        FirebaseBootstrap.setOptionalEnabled(getApplication(), enabled)
+        viewModelScope.launch { preferencesRepository.setFirebaseOptionalEnabled(enabled) }
     }
 
     fun saveProviderKeysAndModels(

@@ -223,13 +223,14 @@ class JarvisAiRepository(
             "${memoryContext}[Address the user as '$honorific' when natural] $prompt"
         }
 
-        // Route to free-tier REST providers if selected
-        if (providerSettings.chatProvider != ChatProvider.FIREBASE_FREE) {
+        // Route seamlessly to free-tier REST providers (or auto-fallback when optional Firebase is absent)
+        val effectiveChat = FirebaseBootstrap.resolveEffectiveChatProvider(providerSettings)
+        if (effectiveChat != ChatProvider.FIREBASE_FREE) {
             val historyPairs = recentMessages.takeLast(10)
                 .filter { it.content.isNotBlank() }
                 .map { it.role to it.content }
             val sys = systemPromptFor(language)
-            val reply = when (providerSettings.chatProvider) {
+            val reply = when (effectiveChat) {
                 ChatProvider.MUSE_AI_AGENT -> freeClient.generateOpenAiCompatibleChat(
                     endpointUrl = MUSE_CHAT_ENDPOINT,
                     providerLabel = "Muse AI Agent",
@@ -387,7 +388,9 @@ class JarvisAiRepository(
         language: JarvisLanguage,
         providerSettings: ProviderSettings
     ): ResearchResult {
-        if (providerSettings.chatProvider != ChatProvider.FIREBASE_FREE) {
+        val effectiveChat = FirebaseBootstrap.resolveEffectiveChatProvider(providerSettings)
+        if (effectiveChat != ChatProvider.FIREBASE_FREE) {
+            val effectiveSettings = providerSettings.copy(chatProvider = effectiveChat)
             // Non-Firebase free REST providers don't include built-in Google Search grounding:
             // honestly summarize & provide direct Google Search / Wikipedia links for verification.
             val sys = if (language == JarvisLanguage.HINDI) {
@@ -395,7 +398,7 @@ class JarvisAiRepository(
             } else {
                 "You are a concise research analyst. Provide a clear 3-5 sentence overview and note that users can tap the search links below for live web verification."
             }
-            val summary = callRestChat(providerSettings, sys, query, forceJson = false)
+            val summary = callRestChat(effectiveSettings, sys, query, forceJson = false)
             val enc = URLEncoder.encode(query.trim(), StandardCharsets.UTF_8.name())
             val directSources = listOf(
                 WebSource(
@@ -466,7 +469,9 @@ class JarvisAiRepository(
         } else {
             "Write all fields in crisp, energetic English suited for Instagram Reels and YouTube Shorts."
         }
-        val prompt = if (providerSettings.chatProvider == ChatProvider.FIREBASE_FREE) {
+        val effectiveChat = FirebaseBootstrap.resolveEffectiveChatProvider(providerSettings)
+        val effectiveSettings = providerSettings.copy(chatProvider = effectiveChat)
+        val prompt = if (effectiveChat == ChatProvider.FIREBASE_FREE) {
             "Create a viral 4-scene vertical 9:16 Reel/Short storyboard for topic: \"$topic\". $langInstruction"
         } else {
             """
@@ -477,14 +482,14 @@ class JarvisAiRepository(
         }
 
         return try {
-            val rawText = if (providerSettings.chatProvider == ChatProvider.FIREBASE_FREE) {
+            val rawText = if (effectiveChat == ChatProvider.FIREBASE_FREE) {
                 FirebaseBootstrap.requireReadyApp()
                 withTimeout(INFERENCE_TIMEOUT_MS) {
                     reelScriptModel.generateContent(prompt).text
                 } ?: throw IllegalStateException("Empty storyboard response.")
             } else {
                 callRestChat(
-                    providerSettings = providerSettings,
+                    providerSettings = effectiveSettings,
                     systemInstruction = "Return valid JSON only.",
                     prompt = prompt,
                     forceJson = true
@@ -507,8 +512,10 @@ class JarvisAiRepository(
         language: JarvisLanguage,
         providerSettings: ProviderSettings
     ): ParsedTaskAutomation {
+        val effectiveChat = FirebaseBootstrap.resolveEffectiveChatProvider(providerSettings)
+        val effectiveSettings = providerSettings.copy(chatProvider = effectiveChat)
         return try {
-            val rawText = if (providerSettings.chatProvider == ChatProvider.FIREBASE_FREE) {
+            val rawText = if (effectiveChat == ChatProvider.FIREBASE_FREE) {
                 FirebaseBootstrap.requireReadyApp()
                 val prompt = "Extract structured task/alarm/reminder fields from this ${language.nativeLabel} input: \"$input\""
                 withTimeout(INFERENCE_TIMEOUT_MS) {
@@ -519,7 +526,7 @@ class JarvisAiRepository(
                     Return ONLY JSON: {"title":"short title","scheduleText":"time phrase or empty","category":"TASK|ALARM|REMINDER","hour":null,"minute":null}
                     Input: "$input"
                 """.trimIndent()
-                callRestChat(providerSettings, "Return valid JSON only.", prompt, forceJson = true)
+                callRestChat(effectiveSettings, "Return valid JSON only.", prompt, forceJson = true)
             }
             val json = JSONObject(extractJsonObject(rawText))
             val hourVal = if (json.has("hour") && !json.isNull("hour")) {
@@ -571,7 +578,9 @@ class JarvisAiRepository(
         providerSettings: ProviderSettings,
         forceJson: Boolean = false
     ): String {
-        return if (providerSettings.chatProvider == ChatProvider.FIREBASE_FREE) {
+        val effectiveChat = FirebaseBootstrap.resolveEffectiveChatProvider(providerSettings)
+        val effectiveSettings = providerSettings.copy(chatProvider = effectiveChat)
+        return if (effectiveChat == ChatProvider.FIREBASE_FREE) {
             FirebaseBootstrap.requireReadyApp()
             val model = Firebase.ai.generativeModel(
                 modelName = CHAT_MODEL_NAME,
@@ -588,7 +597,7 @@ class JarvisAiRepository(
             }
         } else {
             callRestChat(
-                providerSettings = providerSettings,
+                providerSettings = effectiveSettings,
                 systemInstruction = systemInstruction,
                 prompt = prompt,
                 forceJson = forceJson

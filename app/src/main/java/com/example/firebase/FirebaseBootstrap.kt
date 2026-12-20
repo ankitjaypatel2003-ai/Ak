@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.example.BuildConfig
+import com.example.data.ChatProvider
+import com.example.data.ProviderSettings
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
@@ -23,12 +25,13 @@ private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 enum class FirebaseInitState {
     INITIALIZING,
     READY,
-    MISSING_CONFIG,
+    NOT_CONFIGURED,
+    DISABLED_BY_USER,
     FAILED
 }
 
 data class FirebaseHealthReport(
-    val state: FirebaseInitState = FirebaseInitState.INITIALIZING,
+    val state: FirebaseInitState = FirebaseInitState.NOT_CONFIGURED,
     val applicationId: String = BuildConfig.APPLICATION_ID,
     val hasGoogleAppId: Boolean = false,
     val hasGoogleApiKey: Boolean = false,
@@ -36,7 +39,7 @@ data class FirebaseHealthReport(
     val projectId: String = "",
     val storageBucket: String = "",
     val hasRecaptchaSiteKey: Boolean = false,
-    val appCheckStatus: String = "Not initialized",
+    val appCheckStatus: String = "Optional • Not active",
     val isAppCheckInstalled: Boolean = false,
     val authStatus: String = "Not required (local Room DB)",
     val firestoreStatus: String = "Not required (local Room DB)",
@@ -53,8 +56,10 @@ class FirebaseNotConfiguredException(
 ) : IOException(message)
 
 /**
- * Single source of truth for safe, non-crashing FirebaseApp & App Check initialization.
- * Never invents credentials and never silently hides missing google-services.json errors.
+ * Optional, zero-crash FirebaseApp & App Check initializer.
+ * JARVIS works fully without Firebase (offline tools, Room DB, DataStore, Pollinations,
+ * MP4 editor, PDF/DOCX/HTML/SRT exports, and REST AI providers).
+ * Never invents credentials and never spams startup error banners when unconfigured.
  */
 object FirebaseBootstrap {
 
@@ -64,7 +69,52 @@ object FirebaseBootstrap {
     @Volatile
     private var appCheckInstalledForKey: String? = null
 
+    @Volatile
+    private var optionalEnabled: Boolean = true
+
+    @Volatile
+    private var cachedAppContext: Context? = null
+
     private val lock = Any()
+
+    fun isEnabledByUser(): Boolean = optionalEnabled
+
+    fun setOptionalEnabled(context: Context, enabled: Boolean): FirebaseHealthReport {
+        optionalEnabled = enabled
+        return if (!enabled) {
+            val base = inspectConfigResources(context.applicationContext ?: context)
+            val report = base.copy(
+                state = FirebaseInitState.DISABLED_BY_USER,
+                appCheckStatus = "Off (Optional mode)",
+                isAppCheckInstalled = false,
+                errorDetail = null
+            )
+            _health.value = report
+            report
+        } else {
+            initializeSafely(context, null)
+        }
+    }
+
+    /**
+     * Picks the best working provider seamlessly when Firebase is optional/unconfigured:
+     * preserves Gemini Free mode via Gemini REST key (or connected Groq / OpenRouter / Muse key).
+     */
+    fun resolveEffectiveChatProvider(settings: ProviderSettings): ChatProvider {
+        if (settings.chatProvider != ChatProvider.FIREBASE_FREE) {
+            return settings.chatProvider
+        }
+        if (optionalEnabled && _health.value.isReady) {
+            return ChatProvider.FIREBASE_FREE
+        }
+        return when {
+            settings.geminiApiKey.isNotBlank() -> ChatProvider.GEMINI_REST_KEY
+            settings.groqApiKey.isNotBlank() -> ChatProvider.GROQ_FREE
+            settings.openRouterApiKey.isNotBlank() -> ChatProvider.OPENROUTER_FREE
+            settings.museApiKey.isNotBlank() -> ChatProvider.MUSE_AI_AGENT
+            else -> ChatProvider.FIREBASE_FREE
+        }
+    }
 
     @SuppressLint("DiscouragedApi")
     fun inspectConfigResources(context: Context): FirebaseHealthReport {
@@ -96,22 +146,27 @@ object FirebaseBootstrap {
     fun initializeSafely(context: Context, launchIntent: Intent? = null): FirebaseHealthReport {
         synchronized(lock) {
             val appCtx = context.applicationContext ?: context
+            cachedAppContext = appCtx
             val baseReport = inspectConfigResources(appCtx)
 
-            if (!baseReport.hasCoreResources) {
-                val missing = buildList {
-                    if (!baseReport.hasGoogleAppId) add("google_app_id")
-                    if (!baseReport.hasGoogleApiKey) add("google_api_key")
-                    if (!baseReport.hasProjectId) add("project_id")
-                }.joinToString(", ")
-                val detail = "Missing Firebase config resources ($missing). " +
-                    "Ensure app/google-services.json exists and its package_name matches ${appCtx.packageName}, then rebuild."
-                Log.e(TAG, detail)
+            if (!optionalEnabled) {
                 val report = baseReport.copy(
-                    state = FirebaseInitState.MISSING_CONFIG,
-                    appCheckStatus = "Skipped (missing config)",
+                    state = FirebaseInitState.DISABLED_BY_USER,
+                    appCheckStatus = "Off (Optional mode)",
                     isAppCheckInstalled = false,
-                    errorDetail = detail
+                    errorDetail = null
+                )
+                _health.value = report
+                return report
+            }
+
+            if (!baseReport.hasCoreResources) {
+                Log.i(TAG, "Optional Firebase is not configured in this build (offline/free REST mode active).")
+                val report = baseReport.copy(
+                    state = FirebaseInitState.NOT_CONFIGURED,
+                    appCheckStatus = "Optional • Not configured",
+                    isAppCheckInstalled = false,
+                    errorDetail = null
                 )
                 _health.value = report
                 return report
@@ -122,14 +177,12 @@ object FirebaseBootstrap {
                     ?: FirebaseApp.initializeApp(appCtx)
 
                 if (firebaseApp == null) {
-                    val detail = "FirebaseApp.initializeApp() returned null for package ${appCtx.packageName}. " +
-                        "Verify app/google-services.json matches applicationId and Google Services plugin ran."
-                    Log.e(TAG, detail)
+                    Log.i(TAG, "Optional FirebaseApp unavailable in this runtime; continuing in standalone mode.")
                     val report = baseReport.copy(
-                        state = FirebaseInitState.MISSING_CONFIG,
-                        appCheckStatus = "Skipped (FirebaseApp null)",
+                        state = FirebaseInitState.NOT_CONFIGURED,
+                        appCheckStatus = "Optional • Standalone mode",
                         isAppCheckInstalled = false,
-                        errorDetail = detail
+                        errorDetail = null
                     )
                     _health.value = report
                     return report
@@ -145,11 +198,11 @@ object FirebaseBootstrap {
                 _health.value = report
                 report
             } catch (e: Exception) {
-                val detail = "Firebase initialization failed: ${e::class.simpleName}: ${e.message ?: "unknown error"}"
-                Log.e(TAG, detail, e)
+                val detail = "Optional Firebase init issue: ${e::class.simpleName}: ${e.message ?: "unknown"}"
+                Log.w(TAG, detail, e)
                 val report = baseReport.copy(
                     state = FirebaseInitState.FAILED,
-                    appCheckStatus = "Failed",
+                    appCheckStatus = "Inactive",
                     isAppCheckInstalled = false,
                     errorDetail = detail
                 )
@@ -175,69 +228,61 @@ object FirebaseBootstrap {
                         Context.MODE_PRIVATE
                     )
                     prefs.edit().putString(DEBUG_SECRET_KEY, debugToken).commit()
-                    Log.d(TAG, "App Check debug secret stored.")
                 }
                 if (appCheckInstalledForKey != persistenceKey) {
                     FirebaseAppCheck.getInstance(firebaseApp).installAppCheckProviderFactory(
                         DebugAppCheckProviderFactory.getInstance()
                     )
                     appCheckInstalledForKey = persistenceKey
-                    Log.d(TAG, "DebugAppCheckProviderFactory installed.")
                 }
                 Triple("Debug provider active", true, null)
             } else {
                 val resId = getStringRes(appCtx, RECAPTCHA_SITE_KEY_RES)
                 val siteKey = readString(appCtx, resId)
                 if (siteKey.isBlank()) {
-                    val warn = "Release build missing recaptcha_site_key in firebase_applet_config.xml."
-                    Log.w(TAG, warn)
-                    Triple("Missing reCAPTCHA site key", false, warn)
+                    Triple("reCAPTCHA key not set (optional)", false, null)
                 } else {
                     if (appCheckInstalledForKey != persistenceKey) {
                         FirebaseAppCheck.getInstance(firebaseApp).installAppCheckProviderFactory(
                             RecaptchaAppCheckProviderFactory.getInstance(siteKey)
                         )
                         appCheckInstalledForKey = persistenceKey
-                        Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
                     }
                     Triple("reCAPTCHA active", true, null)
                 }
             }
         } catch (e: Exception) {
-            val warn = "App Check setup warning: ${e.message ?: e::class.simpleName}"
-            Log.e(TAG, warn, e)
-            Triple("Warning (${e::class.simpleName})", false, warn)
+            Log.w(TAG, "App Check optional setup skipped: ${e.message}")
+            Triple("Skipped (${e::class.simpleName})", false, null)
         }
     }
 
     /**
-     * Guards any Firebase AI call so it never throws an unhandled process crash.
+     * Guards optional Firebase AI calls so they never throw an unhandled crash.
      */
     fun requireReadyApp(): FirebaseApp {
         val current = _health.value
-        val existing = runCatching {
-            if (FirebaseApp.getApps(appContextOrNull() ?: return@runCatching null).isNotEmpty()) {
-                FirebaseApp.getInstance()
-            } else null
-        }.getOrNull() ?: runCatching { FirebaseApp.getInstance() }.getOrNull()
-
-        if (existing != null) return existing
-
-        val msg = current.errorDetail ?: (
-            "Default FirebaseApp is not initialized. Check app/google-services.json matches " +
-                "${BuildConfig.APPLICATION_ID} or switch to a free non-Firebase AI provider in Settings."
+        if (!optionalEnabled) {
+            throw FirebaseNotConfiguredException(
+                "Optional Firebase is turned off in Settings. You can enable it or use a free AI key (Gemini REST, Groq, OpenRouter, or Muse AI).",
+                current
             )
+        }
+        val existing = runCatching {
+            val ctx = cachedAppContext ?: return@runCatching null
+            if (FirebaseApp.getApps(ctx).isNotEmpty()) FirebaseApp.getInstance() else null
+        }.getOrNull()
+
+        if (existing != null && current.isReady) return existing
+
+        val msg = current.errorDetail
+            ?: "Firebase is optional and not configured in this build. Offline tools, Pollinations photos, and MP4 Editor work normally — add a free Gemini REST / Groq / OpenRouter key in Settings or connect google-services.json later."
         throw FirebaseNotConfiguredException(msg, current)
     }
-
-    @Volatile
-    private var cachedAppContext: Context? = null
 
     fun bindApplicationContext(context: Context) {
         cachedAppContext = context.applicationContext ?: context
     }
-
-    private fun appContextOrNull(): Context? = cachedAppContext
 
     @SuppressLint("DiscouragedApi")
     private fun getStringRes(context: Context, name: String): Int =

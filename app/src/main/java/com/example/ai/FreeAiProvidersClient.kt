@@ -66,9 +66,9 @@ object QuotaErrorMapper {
         val hi = language == JarvisLanguage.HINDI
         if (throwable is FirebaseNotConfiguredException) {
             return if (hi) {
-                "Firebase इनिशियलाइज़ नहीं है: ${throwable.message} — ऑफ़लाइन टूल्स, Pollinations फोटो और MP4 एडिटर जारी रहेंगे। चाहें तो Settings में Groq/OpenRouter/Gemini REST Key चुनें।"
+                "वैकल्पिक Firebase कनेक्ट नहीं है। ऑफ़लाइन टूल्स, Pollinations फोटो और MP4 एडिटर जारी हैं — फ्री चैट के लिए Settings → AI Providers में Gemini REST Key, Groq, OpenRouter या Muse AI जोड़ें।"
             } else {
-                "Firebase not initialized: ${throwable.message} Offline tools, Pollinations photos & MP4 editor keep working. You can also switch to Groq, OpenRouter, Gemini REST Key, or Muse AI in Settings."
+                "Optional Firebase is not configured. Offline tools, Pollinations photos & MP4 Editor keep working — add a free Gemini REST Key, Groq, OpenRouter, or Muse AI in Settings → AI Providers."
             }
         }
         if (throwable is ProviderQuotaException) {

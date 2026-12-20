@@ -80,10 +80,6 @@ import com.example.ui.components.AiAgentsHubSheet
 import com.example.ui.components.ArcReactorCore
 import com.example.ui.components.ChatMessageBubble
 import com.example.ui.components.ErrorAlertBanner
-import com.example.ui.components.FirebaseUnavailableBanner
-import com.example.firebase.FirebaseBootstrap
-import com.example.firebase.FirebaseInitState
-import com.example.data.ChatProvider
 import com.example.ui.components.JarvisBottomNavBar
 import com.example.ui.components.JarvisHudBackdrop
 import com.example.ui.components.JarvisSettingsScreen
@@ -119,7 +115,6 @@ fun JarvisDashboardScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val superAgentViewModel: SuperAgentViewModel = viewModel()
     val superState by superAgentViewModel.uiState.collectAsStateWithLifecycle()
-    val firebaseReport by FirebaseBootstrap.health.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val strings = stringsFor(uiState.settings.language)
     val listState = rememberLazyListState()
@@ -249,18 +244,6 @@ fun JarvisDashboardScreen(
             }
 
             HorizontalDivider(color = DimHudLine.copy(alpha = 0.55f))
-
-            if (!firebaseReport.isReady &&
-                firebaseReport.state != FirebaseInitState.INITIALIZING &&
-                uiState.settings.chatProvider == ChatProvider.FIREBASE_FREE
-            ) {
-                FirebaseUnavailableBanner(
-                    report = firebaseReport,
-                    isHindi = uiState.settings.language == JarvisLanguage.HINDI,
-                    onRetry = { FirebaseBootstrap.initializeSafely(context) },
-                    onSwitchProvider = viewModel::openSettings
-                )
-            }
 
             // 2. Active Tab Content
             Box(
@@ -511,7 +494,8 @@ fun JarvisDashboardScreen(
                 onOpenAgentsHub = {
                     viewModel.closeSettings()
                     viewModel.openAgentsHub()
-                }
+                },
+                onFirebaseOptionalChange = viewModel::setFirebaseOptionalEnabled
             )
         }
 

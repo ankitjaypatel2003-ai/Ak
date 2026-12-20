@@ -31,7 +31,8 @@ data class JarvisSettings(
     val openRouterModel: String = ChatProvider.OPENROUTER_FREE.defaultModel,
     val hfImageModel: String = ImageProvider.HUGGING_FACE_FREE.defaultModel,
     val wabiPhoneNumberId: String = "",
-    val wabiDefaultRecipient: String = ""
+    val wabiDefaultRecipient: String = "",
+    val firebaseOptionalEnabled: Boolean = true
 ) {
     val effectiveHonorific: String
         get() = customHonorific.trim().ifBlank { language.defaultHonorific }
@@ -56,6 +57,7 @@ class JarvisPreferencesRepository(private val context: Context) {
         val HF_IMAGE_MODEL = stringPreferencesKey("hf_image_model")
         val WABI_PHONE_ID = stringPreferencesKey("wabi_phone_number_id")
         val WABI_RECIPIENT = stringPreferencesKey("wabi_default_recipient")
+        val FIREBASE_OPTIONAL_ENABLED = booleanPreferencesKey("firebase_optional_enabled")
     }
 
     val settingsFlow: Flow<JarvisSettings> = context.jarvisDataStore.data.map { prefs ->
@@ -80,7 +82,8 @@ class JarvisPreferencesRepository(private val context: Context) {
             hfImageModel = prefs[Keys.HF_IMAGE_MODEL]?.takeIf(String::isNotBlank)
                 ?: ImageProvider.HUGGING_FACE_FREE.defaultModel,
             wabiPhoneNumberId = prefs[Keys.WABI_PHONE_ID] ?: "",
-            wabiDefaultRecipient = prefs[Keys.WABI_RECIPIENT] ?: ""
+            wabiDefaultRecipient = prefs[Keys.WABI_RECIPIENT] ?: "",
+            firebaseOptionalEnabled = prefs[Keys.FIREBASE_OPTIONAL_ENABLED] ?: true
         )
     }
 
@@ -145,5 +148,9 @@ class JarvisPreferencesRepository(private val context: Context) {
             it[Keys.OPENROUTER_MODEL] = openRouterModel.trim().ifBlank { ChatProvider.OPENROUTER_FREE.defaultModel }
             it[Keys.HF_IMAGE_MODEL] = hfImageModel.trim().ifBlank { ImageProvider.HUGGING_FACE_FREE.defaultModel }
         }
+    }
+
+    suspend fun setFirebaseOptionalEnabled(enabled: Boolean) {
+        context.jarvisDataStore.edit { it[Keys.FIREBASE_OPTIONAL_ENABLED] = enabled }
     }
 }

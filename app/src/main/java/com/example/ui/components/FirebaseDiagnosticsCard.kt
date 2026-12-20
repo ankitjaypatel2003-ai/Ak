@@ -9,27 +9,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.firebase.FirebaseBootstrap
-import com.example.firebase.FirebaseHealthReport
 import com.example.firebase.FirebaseInitState
 import com.example.ui.theme.AlertCoral
 import com.example.ui.theme.ArcCyan
-import com.example.ui.theme.DimHudLine
 import com.example.ui.theme.GlassViolet
 import com.example.ui.theme.HudSurface
 import com.example.ui.theme.HudSurfaceElevated
@@ -37,11 +36,14 @@ import com.example.ui.theme.ListeningEmerald
 import com.example.ui.theme.ObsidianVoid
 
 /**
- * Real-time Firebase configuration & initialization diagnostics card (Free-first, zero fake states).
+ * Optional Firebase connection & future setup card (Liquid Glass, free-first, zero fake states).
+ * Never shows scary error banners when Firebase is not configured or turned off.
  */
 @Composable
 fun FirebaseDiagnosticsCard(
     isHindi: Boolean,
+    firebaseOptionalEnabled: Boolean = true,
+    onToggleFirebaseOptional: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -49,28 +51,37 @@ fun FirebaseDiagnosticsCard(
 
     val accent = when (report.state) {
         FirebaseInitState.READY -> ListeningEmerald
-        FirebaseInitState.INITIALIZING -> ArcCyan
-        FirebaseInitState.MISSING_CONFIG, FirebaseInitState.FAILED -> AlertCoral
+        FirebaseInitState.INITIALIZING, FirebaseInitState.NOT_CONFIGURED -> ArcCyan
+        FirebaseInitState.DISABLED_BY_USER -> GlassViolet
+        FirebaseInitState.FAILED -> AlertCoral
     }
 
     val stateBadge = when (report.state) {
-        FirebaseInitState.READY -> if (isHindi) "तैयार (Initialized)" else "Initialized"
-        FirebaseInitState.INITIALIZING -> if (isHindi) "जाँच जारी..." else "Initializing..."
-        FirebaseInitState.MISSING_CONFIG -> if (isHindi) "Config गायब" else "Config Missing"
-        FirebaseInitState.FAILED -> if (isHindi) "त्रुटि (Failed)" else "Init Failed"
+        FirebaseInitState.READY -> if (isHindi) "कनेक्टेड (फ्री)" else "Connected (Free)"
+        FirebaseInitState.INITIALIZING -> if (isHindi) "जाँच जारी..." else "Checking..."
+        FirebaseInitState.NOT_CONFIGURED -> if (isHindi) "वैकल्पिक • बंद" else "Optional • Off"
+        FirebaseInitState.DISABLED_BY_USER -> if (isHindi) "आपने बंद किया" else "Turned Off"
+        FirebaseInitState.FAILED -> if (isHindi) "सेटअप जाँचें" else "Check Setup"
+    }
+
+    val iconTone = when (report.state) {
+        FirebaseInitState.READY -> LiquidGlassTone.EMERALD
+        FirebaseInitState.INITIALIZING, FirebaseInitState.NOT_CONFIGURED -> LiquidGlassTone.CYAN
+        FirebaseInitState.DISABLED_BY_USER -> LiquidGlassTone.VIOLET
+        FirebaseInitState.FAILED -> LiquidGlassTone.CORAL
     }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = HudSurface.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.48f)),
+        color = HudSurface.copy(alpha = 0.90f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag("firebase_diagnostics_card")
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -81,22 +92,18 @@ fun FirebaseDiagnosticsCard(
                     glyph = LiquidGlassGlyph.SECURITY,
                     contentDescription = null,
                     size = 28.dp,
-                    tone = when (report.state) {
-                        FirebaseInitState.READY -> LiquidGlassTone.EMERALD
-                        FirebaseInitState.INITIALIZING -> LiquidGlassTone.CYAN
-                        else -> LiquidGlassTone.CORAL
-                    }
+                    tone = iconTone
                 )
                 Text(
-                    text = if (isHindi) "Firebase स्थिति व डायग्नोस्टिक्स" else "Firebase Init & Diagnostics",
+                    text = if (isHindi) "Firebase कनेक्शन (वैकल्पिक)" else "Optional Firebase Connection",
                     style = MaterialTheme.typography.titleSmall,
                     color = accent,
                     modifier = Modifier.weight(1f)
                 )
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = accent.copy(alpha = 0.16f),
-                    border = BorderStroke(0.8.dp, accent.copy(alpha = 0.55f))
+                    color = accent.copy(alpha = 0.14f),
+                    border = BorderStroke(0.8.dp, accent.copy(alpha = 0.5f))
                 ) {
                     Text(
                         text = stateBadge,
@@ -107,34 +114,120 @@ fun FirebaseDiagnosticsCard(
                 }
             }
 
+            // Optional Enable/Disable toggle for future setup
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = HudSurfaceElevated.copy(alpha = 0.72f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.24f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isHindi) "Firebase AI उपयोग करें" else "Use Optional Firebase AI",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (isHindi) {
+                                "बंद होने पर भी सभी लोकल टूल्स, Pollinations व REST AI चलते रहेंगे"
+                            } else {
+                                "Off by default works fine — local tools, Pollinations & REST AI stay active"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Switch(
+                        checked = firebaseOptionalEnabled,
+                        onCheckedChange = onToggleFirebaseOptional,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = ObsidianVoid,
+                            checkedTrackColor = ArcCyan,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            uncheckedTrackColor = HudSurface
+                        ),
+                        modifier = Modifier.testTag("firebase_optional_switch")
+                    )
+                }
+            }
+
             DiagLine("applicationId", report.applicationId, ArcCyan)
             DiagLine(
                 "google-services.json",
-                if (report.hasCoreResources) (report.projectId.ifBlank { "Configured" }) else "Missing / Mismatched",
-                if (report.hasCoreResources) ListeningEmerald else AlertCoral
+                when {
+                    report.hasCoreResources -> report.projectId.ifBlank { if (isHindi) "कनेक्टेड" else "Configured" }
+                    else -> if (isHindi) "अभी नहीं जोड़ा गया (वैकल्पिक)" else "Not added yet (optional)"
+                },
+                if (report.hasCoreResources) ListeningEmerald else GlassViolet
             )
-            DiagLine("App Check", report.appCheckStatus, if (report.isAppCheckInstalled) ListeningEmerald else GlassViolet)
-            DiagLine("Auth / Firestore / Storage", if (isHindi) "ज़रूरी नहीं (फ़्री लोकल)" else "Disabled (Free Local Room)", ListeningEmerald)
+            DiagLine(
+                "App Check",
+                report.appCheckStatus,
+                if (report.isAppCheckInstalled) ListeningEmerald else GlassViolet
+            )
+            DiagLine(
+                "Auth / Firestore / Storage",
+                if (isHindi) "ज़रूरी नहीं (फ़्री लोकल)" else "Not required (Free Local)",
+                ListeningEmerald
+            )
 
-            report.errorDetail?.let { detail ->
+            // Calm future setup guidance when not configured
+            if (!report.isReady && report.state != FirebaseInitState.FAILED) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = HudSurfaceElevated,
-                    border = BorderStroke(1.dp, AlertCoral.copy(alpha = 0.5f)),
+                    color = HudSurfaceElevated.copy(alpha = 0.65f),
+                    border = BorderStroke(1.dp, ArcCyan.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = detail,
+                        text = if (isHindi) {
+                            "भविष्य में जोड़ने के लिए: कोई पेड प्लान ज़रूरी नहीं है। app/ में google-services.json ('${report.applicationId}') जोड़कर रीबिल्ड करें, या ऊपर AI Providers में फ्री Gemini REST / Groq / OpenRouter Key उपयोग करें।"
+                        } else {
+                            "Future setup (no paid plan needed): Place google-services.json matching '${report.applicationId}' in app/ and rebuild — or use a free Gemini REST, Groq, OpenRouter, or Muse AI key above."
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = AlertCoral,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(10.dp)
                     )
                 }
             }
 
+            // Only show coral detail box for unexpected runtime failures
+            report.errorDetail?.let { detail ->
+                if (report.state == FirebaseInitState.FAILED) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = HudSurfaceElevated,
+                        border = BorderStroke(1.dp, AlertCoral.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AlertCoral,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            }
+
             OutlinedButton(
-                onClick = { FirebaseBootstrap.initializeSafely(context) },
-                border = BorderStroke(1.dp, ArcCyan.copy(alpha = 0.6f)),
+                onClick = {
+                    if (!firebaseOptionalEnabled) {
+                        onToggleFirebaseOptional(true)
+                    } else {
+                        FirebaseBootstrap.initializeSafely(context)
+                    }
+                },
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -145,97 +238,24 @@ fun FirebaseDiagnosticsCard(
                     glyph = LiquidGlassGlyph.REFRESH,
                     contentDescription = null,
                     size = 18.dp,
-                    tone = LiquidGlassTone.CYAN,
+                    tone = iconTone,
                     showLens = false
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (isHindi) "Firebase दोबारा जाँचें / इनिशियलाइज़ करें" else "Re-check / Retry Firebase Init",
-                    color = ArcCyan
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun FirebaseUnavailableBanner(
-    report: FirebaseHealthReport,
-    isHindi: Boolean,
-    onRetry: () -> Unit,
-    onSwitchProvider: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = HudSurfaceElevated.copy(alpha = 0.94f),
-        border = BorderStroke(1.dp, AlertCoral.copy(alpha = 0.65f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp)
-            .testTag("firebase_unavailable_banner")
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                LiquidGlassIcon(
-                    glyph = LiquidGlassGlyph.WARNING,
-                    contentDescription = null,
-                    size = 24.dp,
-                    tone = LiquidGlassTone.CORAL
-                )
-                Text(
-                    text = if (isHindi) {
-                        "Firebase कॉन्फ़िगर नहीं है — ऑफ़लाइन टूल्स, Pollinations व MP4 एडिटर सामान्य चल रहे हैं।"
-                    } else {
-                        "Firebase unavailable (${report.state.name}) — offline tools, Pollinations & MP4 editor still work."
+                    text = when {
+                        !firebaseOptionalEnabled -> if (isHindi) "वैकल्पिक Firebase चालू करें व जाँचें" else "Enable & Check Firebase Connection"
+                        else -> if (isHindi) "कनेक्शन दोबारा जाँचें" else "Test / Re-check Firebase Connection"
                     },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
+                    color = accent
                 )
-            }
-            report.errorDetail?.let { detail ->
-                Text(
-                    text = detail,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AlertCoral,
-                    maxLines = 3
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onRetry,
-                    border = BorderStroke(1.dp, ArcCyan),
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("banner_firebase_retry")
-                ) { Text(if (isHindi) "पुनः प्रयास" else "Retry Init", color = ArcCyan, maxLines = 1) }
-
-                Button(
-                    onClick = onSwitchProvider,
-                    colors = ButtonDefaults.buttonColors(containerColor = ListeningEmerald, contentColor = ObsidianVoid),
-                    modifier = Modifier
-                        .weight(1.2f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("banner_switch_free_provider")
-                ) { Text(if (isHindi) "फ़्री AI बदलें" else "Switch Free AI", maxLines = 1) }
             }
         }
     }
 }
 
 @Composable
-private fun DiagLine(label: String, value: String, valueColor: androidx.compose.ui.graphics.Color) {
+private fun DiagLine(label: String, value: String, valueColor: Color) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,

@@ -409,13 +409,99 @@ class ExampleRobolectricTest {
 
         val report = com.example.firebase.FirebaseBootstrap.initializeSafely(context, null)
         assertTrue(
-            "Expected READY/MISSING_CONFIG/FAILED, got ${report.state}",
+            "Expected READY/NOT_CONFIGURED/FAILED, got ${report.state}",
             report.state != com.example.firebase.FirebaseInitState.INITIALIZING
         )
     }
 
     @Test
-    fun `quota error mapper clearly explains uninitialized firebase app in Hindi and English`() {
+    fun `missing google services json runs gracefully in optional mode and falls back to free rest providers`() {
+        val base = ApplicationProvider.getApplicationContext<Context>()
+        val hiddenKeys = setOf(
+            "google_app_id",
+            "google_api_key",
+            "project_id",
+            "google_storage_bucket",
+            "recaptcha_site_key"
+        )
+        @Suppress("DEPRECATION")
+        val noFirebaseResources = object : android.content.res.Resources(
+            base.resources.assets,
+            base.resources.displayMetrics,
+            base.resources.configuration
+        ) {
+            override fun getIdentifier(name: String?, defType: String?, defPackage: String?): Int {
+                return if (name in hiddenKeys) 0 else super.getIdentifier(name, defType, defPackage)
+            }
+        }
+        val noConfigCtx = object : android.content.ContextWrapper(base) {
+            override fun getResources(): android.content.res.Resources = noFirebaseResources
+            override fun getApplicationContext(): Context = this
+        }
+
+        try {
+            // Ensure toggle is enabled first so we actually test missing-config handling
+            com.example.firebase.FirebaseBootstrap.setOptionalEnabled(noConfigCtx, true)
+            val report = com.example.firebase.FirebaseBootstrap.initializeSafely(noConfigCtx, null)
+            assertEquals(com.example.firebase.FirebaseInitState.NOT_CONFIGURED, report.state)
+            assertFalse(report.hasCoreResources)
+            assertFalse(report.isReady)
+            assertNull("Missing optional config must not surface an error banner detail", report.errorDetail)
+
+            // Guarded call must throw calm typed FirebaseNotConfiguredException instead of raw crash
+            var caughtOptional: com.example.firebase.FirebaseNotConfiguredException? = null
+            try {
+                com.example.firebase.FirebaseBootstrap.requireReadyApp()
+            } catch (e: com.example.firebase.FirebaseNotConfiguredException) {
+                caughtOptional = e
+            }
+            assertNotNull(caughtOptional)
+            assertTrue(caughtOptional!!.message.contains("optional", ignoreCase = true))
+
+            // Seamless free fallback ordering when Firebase is absent
+            assertEquals(
+                ChatProvider.GEMINI_REST_KEY,
+                com.example.firebase.FirebaseBootstrap.resolveEffectiveChatProvider(
+                    ProviderSettings(chatProvider = ChatProvider.FIREBASE_FREE, geminiApiKey = "AIzaTest")
+                )
+            )
+            assertEquals(
+                ChatProvider.GROQ_FREE,
+                com.example.firebase.FirebaseBootstrap.resolveEffectiveChatProvider(
+                    ProviderSettings(chatProvider = ChatProvider.FIREBASE_FREE, groqApiKey = "gsk_test")
+                )
+            )
+            assertEquals(
+                ChatProvider.OPENROUTER_FREE,
+                com.example.firebase.FirebaseBootstrap.resolveEffectiveChatProvider(
+                    ProviderSettings(chatProvider = ChatProvider.FIREBASE_FREE, openRouterApiKey = "sk-or-test")
+                )
+            )
+            assertEquals(
+                ChatProvider.MUSE_AI_AGENT,
+                com.example.firebase.FirebaseBootstrap.resolveEffectiveChatProvider(
+                    ProviderSettings(chatProvider = ChatProvider.FIREBASE_FREE, museApiKey = "muse_test")
+                )
+            )
+            assertEquals(
+                ChatProvider.FIREBASE_FREE,
+                com.example.firebase.FirebaseBootstrap.resolveEffectiveChatProvider(
+                    ProviderSettings(chatProvider = ChatProvider.FIREBASE_FREE)
+                )
+            )
+
+            // User toggle OFF switches cleanly to DISABLED_BY_USER with zero errorDetail
+            val disabled = com.example.firebase.FirebaseBootstrap.setOptionalEnabled(noConfigCtx, false)
+            assertEquals(com.example.firebase.FirebaseInitState.DISABLED_BY_USER, disabled.state)
+            assertNull(disabled.errorDetail)
+        } finally {
+            // Restore clean singleton state for other tests
+            com.example.firebase.FirebaseBootstrap.setOptionalEnabled(base, true)
+        }
+    }
+
+    @Test
+    fun `quota error mapper clearly explains optional firebase mode in Hindi and English`() {
         val rawEx = IllegalStateException("Default FirebaseApp is not initialized in this process com.aistudio.jarvis.kvnxqr.")
         val enMsg = QuotaErrorMapper.formatFriendlyMessage(rawEx, "Gemini Free", JarvisLanguage.ENGLISH)
         val hiMsg = QuotaErrorMapper.formatFriendlyMessage(rawEx, "Gemini Free", JarvisLanguage.HINDI)
@@ -424,11 +510,11 @@ class ExampleRobolectricTest {
         assertTrue(hiMsg.contains("google-services.json"))
 
         val typedEx = com.example.firebase.FirebaseNotConfiguredException(
-            "Missing config",
-            com.example.firebase.FirebaseHealthReport(state = com.example.firebase.FirebaseInitState.MISSING_CONFIG)
+            "Optional mode",
+            com.example.firebase.FirebaseHealthReport(state = com.example.firebase.FirebaseInitState.NOT_CONFIGURED)
         )
         val typedEn = QuotaErrorMapper.formatFriendlyMessage(typedEx, "Gemini Free", JarvisLanguage.ENGLISH)
-        assertTrue(typedEn.contains("Firebase not initialized", ignoreCase = true))
+        assertTrue(typedEn.contains("Optional Firebase", ignoreCase = true))
         assertTrue(typedEn.contains("Groq", ignoreCase = true))
     }
 }
