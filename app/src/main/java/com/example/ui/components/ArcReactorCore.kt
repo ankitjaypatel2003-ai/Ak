@@ -17,13 +17,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +42,7 @@ import com.example.ui.theme.AlertCoral
 import com.example.ui.theme.ArcCyan
 import com.example.ui.theme.ArcCyanBright
 import com.example.ui.theme.ElectricAzure
+import com.example.ui.theme.GlassViolet
 import com.example.ui.theme.ListeningEmerald
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.PlasmaBlue
@@ -85,8 +79,9 @@ fun ArcReactorCore(
     val secondaryGlow by animateColorAsState(
         targetValue = when (coreState) {
             JarvisCoreState.LISTENING -> ArcCyan
+            JarvisCoreState.THINKING -> GlassViolet
             JarvisCoreState.ERROR -> AlertCoral.copy(alpha = 0.7f)
-            else -> ElectricAzure
+            else -> GlassViolet
         },
         animationSpec = tween(300),
         label = "core_secondary_color"
@@ -263,7 +258,43 @@ fun ArcReactorCore(
                 )
             }
 
-            // 6. Luminous hexagonal inner core
+            // 6. Sweeping tactical radar sector
+            rotate(degrees = outerRotation * 1.4f, pivot = center) {
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        0.0f to Color.Transparent,
+                        0.12f to primaryGlow.copy(alpha = 0.18f),
+                        0.18f to primaryGlow.copy(alpha = 0.04f),
+                        1.0f to Color.Transparent,
+                        center = center
+                    ),
+                    startAngle = 0f,
+                    sweepAngle = 68f,
+                    useCenter = true,
+                    topLeft = Offset(center.x - minDim * 0.42f, center.y - minDim * 0.42f),
+                    size = Size(minDim * 0.84f, minDim * 0.84f)
+                )
+            }
+
+            // 7. Four corner targeting brackets (MK-VII HUD framing)
+            val bLen = minDim * 0.09f
+            val bInset = minDim * 0.03f
+            val bStroke = minDim * 0.011f
+            val bColor = primaryGlow.copy(alpha = if (isCompact) 0.45f else 0.72f)
+            // Top-left
+            drawLine(bColor, Offset(bInset, bInset), Offset(bInset + bLen, bInset), bStroke, StrokeCap.Round)
+            drawLine(bColor, Offset(bInset, bInset), Offset(bInset, bInset + bLen), bStroke, StrokeCap.Round)
+            // Top-right
+            drawLine(bColor, Offset(w - bInset, bInset), Offset(w - bInset - bLen, bInset), bStroke, StrokeCap.Round)
+            drawLine(bColor, Offset(w - bInset, bInset), Offset(w - bInset, bInset + bLen), bStroke, StrokeCap.Round)
+            // Bottom-left
+            drawLine(bColor, Offset(bInset, h - bInset), Offset(bInset + bLen, h - bInset), bStroke, StrokeCap.Round)
+            drawLine(bColor, Offset(bInset, h - bInset), Offset(bInset, h - bInset - bLen), bStroke, StrokeCap.Round)
+            // Bottom-right
+            drawLine(bColor, Offset(w - bInset, h - bInset), Offset(w - bInset - bLen, h - bInset), bStroke, StrokeCap.Round)
+            drawLine(bColor, Offset(w - bInset, h - bInset), Offset(w - bInset, h - bInset - bLen), bStroke, StrokeCap.Round)
+
+            // 8. Luminous hexagonal inner core + Stark triangular lattice
             val hexR = minDim * 0.225f * (0.94f + (pulse - 0.88f) * 0.35f)
             val hexPath = Path().apply {
                 for (i in 0 until 6) {
@@ -278,8 +309,8 @@ fun ArcReactorCore(
                 path = hexPath,
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        primaryGlow.copy(alpha = 0.42f),
-                        ObsidianVoid.copy(alpha = 0.92f)
+                        primaryGlow.copy(alpha = 0.48f),
+                        ObsidianVoid.copy(alpha = 0.94f)
                     ),
                     center = center,
                     radius = hexR * 1.15f
@@ -290,20 +321,48 @@ fun ArcReactorCore(
                 color = primaryGlow.copy(alpha = 0.95f),
                 style = Stroke(width = minDim * 0.014f)
             )
+
+            val triR = hexR * 0.78f
+            val triPath = Path().apply {
+                for (i in 0 until 3) {
+                    val rad = Math.toRadians((i * 120 + 90).toDouble())
+                    val px = center.x + (triR * cos(rad)).toFloat()
+                    val py = center.y + (triR * sin(rad)).toFloat()
+                    if (i == 0) moveTo(px, py) else lineTo(px, py)
+                }
+                close()
+            }
+            drawPath(
+                path = triPath,
+                color = secondaryGlow.copy(alpha = 0.75f),
+                style = Stroke(width = minDim * 0.010f)
+            )
         }
 
-        val icon = when (coreState) {
-            JarvisCoreState.LISTENING -> Icons.Rounded.Stop
-            JarvisCoreState.SPEAKING -> Icons.Rounded.GraphicEq
-            JarvisCoreState.THINKING -> Icons.Rounded.AutoAwesome
-            else -> Icons.Rounded.Mic
+        val coreGlyph = when (coreState) {
+            JarvisCoreState.LISTENING -> LiquidGlassGlyph.STOP
+            JarvisCoreState.SPEAKING -> LiquidGlassGlyph.VOICE_ASSISTANT
+            JarvisCoreState.THINKING -> LiquidGlassGlyph.IMAGE_GENERATOR
+            else -> LiquidGlassGlyph.MICROPHONE
+        }
+        val coreTone = when (coreState) {
+            JarvisCoreState.LISTENING -> LiquidGlassTone.EMERALD
+            JarvisCoreState.THINKING -> LiquidGlassTone.VIOLET
+            JarvisCoreState.ERROR -> LiquidGlassTone.CORAL
+            else -> LiquidGlassTone.HYBRID
         }
 
-        Icon(
-            imageVector = icon,
+        LiquidGlassIcon(
+            glyph = coreGlyph,
             contentDescription = stringResource(R.string.cd_jarvis_core),
-            tint = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.size(if (isCompact) 24.dp else 36.dp)
+            size = if (isCompact) 42.dp else 64.dp,
+            tone = coreTone,
+            showLens = true,
+            isCircle = true,
+            isSelected = coreState != JarvisCoreState.STANDBY,
+            isListening = coreState == JarvisCoreState.LISTENING,
+            isProcessing = coreState == JarvisCoreState.THINKING,
+            floating = !isCompact
         )
     }
 }

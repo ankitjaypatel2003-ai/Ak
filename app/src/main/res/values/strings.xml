@@ -12,4 +12,23 @@
     <string name="cd_clear_history">Clear conversation history</string>
     <string name="cd_close_settings">Close settings</string>
     <string name="cd_quick_action">Launch quick action</string>
+    <string name="cd_continuous_mode">Toggle continuous hands-free voice conversation</string>
+    <string name="cd_tab_chat">Chat HUD</string>
+    <string name="cd_tab_studio">AI Studio</string>
+    <string name="cd_tab_hub_360">My Personal AI 360 Hub</string>
+    <string name="cd_tab_research">Web Research</string>
+    <string name="cd_tab_tasks">Tasks and Memory</string>
+    <string name="cd_pick_photo">Pick photo from gallery</string>
+    <string name="cd_save_media">Save to device gallery</string>
+    <string name="cd_share_media">Share media</string>
+    <string name="cd_add_task">Add task</string>
+    <string name="cd_delete_item">Delete item</string>
+    <string name="cd_open_source">Open web source</string>
+    <string name="cd_toggle_secret">Toggle API key visibility</string>
+    <string name="cd_move_scene_up">Move scene up</string>
+    <string name="cd_move_scene_down">Move scene down</string>
+    <string name="cd_add_scene">Add video scene</string>
+    <string name="cd_pick_multiple_photos">Pick multiple photos for video</string>
+    <string name="cd_agents_hub">Open AI Agents Hub for Muse AI and Wabi AI</string>
+    <string name="cd_close_agents">Close AI Agents Hub</string>
 </resources>
