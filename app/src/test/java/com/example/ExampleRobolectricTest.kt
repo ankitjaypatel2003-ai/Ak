@@ -396,4 +396,39 @@ class ExampleRobolectricTest {
         assertEquals("Fallback Topic", pack.title)
         assertTrue(pack.hashtags.isNotBlank())
     }
+
+    @Test
+    fun `firebase config resources match google services json and bootstrap never crashes`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val inspected = com.example.firebase.FirebaseBootstrap.inspectConfigResources(context)
+        assertTrue("Expected google_app_id resource", inspected.hasGoogleAppId)
+        assertTrue("Expected google_api_key resource", inspected.hasGoogleApiKey)
+        assertTrue("Expected project_id resource", inspected.hasProjectId)
+        assertEquals("gen-lang-client-0026510301", inspected.projectId)
+        assertTrue("Expected recaptcha_site_key resource", inspected.hasRecaptchaSiteKey)
+
+        val report = com.example.firebase.FirebaseBootstrap.initializeSafely(context, null)
+        assertTrue(
+            "Expected READY/MISSING_CONFIG/FAILED, got ${report.state}",
+            report.state != com.example.firebase.FirebaseInitState.INITIALIZING
+        )
+    }
+
+    @Test
+    fun `quota error mapper clearly explains uninitialized firebase app in Hindi and English`() {
+        val rawEx = IllegalStateException("Default FirebaseApp is not initialized in this process com.aistudio.jarvis.kvnxqr.")
+        val enMsg = QuotaErrorMapper.formatFriendlyMessage(rawEx, "Gemini Free", JarvisLanguage.ENGLISH)
+        val hiMsg = QuotaErrorMapper.formatFriendlyMessage(rawEx, "Gemini Free", JarvisLanguage.HINDI)
+        assertTrue(enMsg.contains("google-services.json", ignoreCase = true))
+        assertTrue(enMsg.contains("com.aistudio.jarvis.kvnxqr"))
+        assertTrue(hiMsg.contains("google-services.json"))
+
+        val typedEx = com.example.firebase.FirebaseNotConfiguredException(
+            "Missing config",
+            com.example.firebase.FirebaseHealthReport(state = com.example.firebase.FirebaseInitState.MISSING_CONFIG)
+        )
+        val typedEn = QuotaErrorMapper.formatFriendlyMessage(typedEx, "Gemini Free", JarvisLanguage.ENGLISH)
+        assertTrue(typedEn.contains("Firebase not initialized", ignoreCase = true))
+        assertTrue(typedEn.contains("Groq", ignoreCase = true))
+    }
 }

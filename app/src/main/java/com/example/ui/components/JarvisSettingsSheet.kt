@@ -213,6 +213,9 @@ fun JarvisSettingsScreen(
                     onOpenAgentsHub = onOpenAgentsHub
                 )
 
+                // 2b. Live Firebase Initialization & Diagnostics Card
+                FirebaseDiagnosticsCard(isHindi = settings.language == JarvisLanguage.HINDI)
+
                 // 3. Plan, Privacy, Security & Live Device Telemetry Card
                 HudSettingsCard(
                     title = strings.statusSection,

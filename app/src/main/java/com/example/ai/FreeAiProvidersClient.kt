@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
 import com.example.data.JarvisLanguage
+import com.example.firebase.FirebaseNotConfiguredException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,6 +64,13 @@ object QuotaErrorMapper {
         language: JarvisLanguage
     ): String {
         val hi = language == JarvisLanguage.HINDI
+        if (throwable is FirebaseNotConfiguredException) {
+            return if (hi) {
+                "Firebase इनिशियलाइज़ नहीं है: ${throwable.message} — ऑफ़लाइन टूल्स, Pollinations फोटो और MP4 एडिटर जारी रहेंगे। चाहें तो Settings में Groq/OpenRouter/Gemini REST Key चुनें।"
+            } else {
+                "Firebase not initialized: ${throwable.message} Offline tools, Pollinations photos & MP4 editor keep working. You can also switch to Groq, OpenRouter, Gemini REST Key, or Muse AI in Settings."
+            }
+        }
         if (throwable is ProviderQuotaException) {
             return when {
                 throwable.isBillingRequired -> if (hi) {
@@ -92,6 +100,11 @@ object QuotaErrorMapper {
         val raw = "${throwable::class.simpleName.orEmpty()} ${throwable.message.orEmpty()}"
         val lower = raw.lowercase()
         return when {
+            lower.contains("firebaseapp is not initialized") || lower.contains("default firebaseapp") -> if (hi) {
+                "Default FirebaseApp इनिशियलाइज़ नहीं है। जाँचें कि app/google-services.json का package_name 'com.aistudio.jarvis.kvnxqr' से मेल खाता है और रीबिल्ड करें — या Settings में दूसरा फ़्री AI प्रोवाइडर चुनें।"
+            } else {
+                "Default FirebaseApp is not initialized. Verify app/google-services.json matches package 'com.aistudio.jarvis.kvnxqr' and rebuild — or switch to Groq, OpenRouter, Gemini REST Key, or Muse AI in Settings."
+            }
             lower.contains("blaze") || lower.contains("billing") || lower.contains("paid") -> if (hi) {
                 "$providerLabel के लिए पेड/Blaze बिलिंग आवश्यक है। फ़्री विकल्प के लिए Settings में Pollinations या Groq/OpenRouter चुनें।"
             } else {

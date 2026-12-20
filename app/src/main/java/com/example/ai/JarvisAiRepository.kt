@@ -8,6 +8,7 @@ import com.example.data.ImageProvider
 import com.example.data.JarvisLanguage
 import com.example.data.MemoryNoteEntity
 import com.example.data.ProviderSettings
+import com.example.firebase.FirebaseBootstrap
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -270,6 +271,7 @@ class JarvisAiRepository(
         }
 
         // Default keyless free Firebase AI Logic path with automatic fallback to flash-lite on quota limit
+        FirebaseBootstrap.requireReadyApp()
         val primaryModel = if (language == JarvisLanguage.HINDI) hindiModel else englishModel
         val fallbackModel = if (language == JarvisLanguage.HINDI) hindiFallbackModel else englishFallbackModel
         val history = buildChatHistory(recentMessages)
@@ -341,6 +343,7 @@ class JarvisAiRepository(
         aspectOption: PhotoAspectOption,
         sourceBitmap: Bitmap?
     ): Bitmap {
+        FirebaseBootstrap.requireReadyApp()
         val model = Firebase.ai.generativeModel(
             modelName = IMAGE_MODEL_NAME,
             generationConfig = generationConfig {
@@ -413,6 +416,7 @@ class JarvisAiRepository(
             )
         }
 
+        FirebaseBootstrap.requireReadyApp()
         val model = if (language == JarvisLanguage.HINDI) researchModelHi else researchModelEn
         return try {
             val response = withTimeout(INFERENCE_TIMEOUT_MS) {
@@ -474,6 +478,7 @@ class JarvisAiRepository(
 
         return try {
             val rawText = if (providerSettings.chatProvider == ChatProvider.FIREBASE_FREE) {
+                FirebaseBootstrap.requireReadyApp()
                 withTimeout(INFERENCE_TIMEOUT_MS) {
                     reelScriptModel.generateContent(prompt).text
                 } ?: throw IllegalStateException("Empty storyboard response.")
@@ -504,6 +509,7 @@ class JarvisAiRepository(
     ): ParsedTaskAutomation {
         return try {
             val rawText = if (providerSettings.chatProvider == ChatProvider.FIREBASE_FREE) {
+                FirebaseBootstrap.requireReadyApp()
                 val prompt = "Extract structured task/alarm/reminder fields from this ${language.nativeLabel} input: \"$input\""
                 withTimeout(INFERENCE_TIMEOUT_MS) {
                     taskParserModel.generateContent(prompt).text
@@ -566,6 +572,7 @@ class JarvisAiRepository(
         forceJson: Boolean = false
     ): String {
         return if (providerSettings.chatProvider == ChatProvider.FIREBASE_FREE) {
+            FirebaseBootstrap.requireReadyApp()
             val model = Firebase.ai.generativeModel(
                 modelName = CHAT_MODEL_NAME,
                 generationConfig = generationConfig {
